@@ -372,6 +372,7 @@ if vp_events:
                 )
                 if st.checkbox(
                     T["excluded"], value=event["key"] in existing,
+                    disabled=handle_key not in hydrated,
                     key=f"vp_card_{handle_key}_{epoch}_{event['key']}"
                 ):
                     selected_keys.add(event["key"])
@@ -398,7 +399,7 @@ if vp_events:
                     display_text=r"#contest-name=(.+)$", alignment="left",
                 ),
             },
-            disabled=[T["contest"], T["date"], T["rank"], T["detail_delta"], T["solved"]],
+            disabled=True if handle_key not in hydrated else [T["contest"], T["date"], T["rank"], T["detail_delta"], T["solved"]],
             key=f"vp_editor_{handle_key}_{epoch}",
         )
         selected_keys = {

@@ -8,32 +8,26 @@ import json
 
 import streamlit as st
 
+from browser_storage import STORAGE_JS
+
 _COMPONENT_JS = r"""
 export default function({parentElement, data, setStateValue}) {
   const instance = parentElement.querySelector('span').dataset;
   const handle = (data.handle || '').trim().toLowerCase();
-  const key = 'cf-vp-predictor:unrated:' + handle;
+  const notice = parentElement.querySelector('span');
+  const field = 'unratedVPs';
   const state = data.write;
-  // Read once on mount and again if the user switches Handle.
   if (instance.handle !== handle) {
     instance.handle = handle;
-    let raw = '[]';
-    try { raw = window.localStorage.getItem(key) || '[]'; } catch (_) {}
-    try {
-      const ids = JSON.parse(raw);
-      setStateValue('read', JSON.stringify({handle, keys: Array.isArray(ids) ? ids : []}));
-    } catch (_) {
-      setStateValue('read', JSON.stringify({handle, keys: []}));
-    }
+    settings({op:'get', field, handle}, notice).then(keys => {
+      if (!notice.isConnected || instance.handle !== handle) return;
+      setStateValue('read', JSON.stringify({handle, keys:keys ?? []}));
+    });
   }
-  // Only explicit checkbox edits may trigger writes. Do not overwrite storage
-  // during initial loading, reruns or a Handle switch.
   if (state && state.handle === handle && state.nonce &&
       instance.lastWrite !== state.nonce) {
     instance.lastWrite = state.nonce;
-    try {
-      window.localStorage.setItem(key, JSON.stringify(state.keys));
-    } catch (_) {}
+    settings({op:'set', field, handle, value:state.keys}, notice);
   }
 
   const mobile = window.matchMedia('(max-width: 767px)');
@@ -46,8 +40,8 @@ export default function({parentElement, data, setStateValue}) {
 # Component source is JS, rendered as a tiny transparent area.
 _COMPONENT = st.components.v2.component(
     "cf_vp_unrated_storage",
-    html="<span style='display:none' aria-hidden='true'></span>",
-    js=_COMPONENT_JS,
+    html="<span role='status'></span>",
+    js=STORAGE_JS + _COMPONENT_JS,
 )
 
 

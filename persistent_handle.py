@@ -7,8 +7,10 @@ Requires Streamlit >= 1.51.
 
 import streamlit as st
 
+from browser_storage import STORAGE_JS
 
-_HANDLE_HTML = '<label for="cf-handle-input"></label><input id="cf-handle-input" type="text" autocomplete="off" spellcheck="false" />'
+
+_HANDLE_HTML = '<label for="cf-handle-input"></label><input id="cf-handle-input" type="text" autocomplete="off" spellcheck="false" /><small role="status"></small>'
 _HANDLE_CSS = """
 label {
   display: block;
@@ -35,26 +37,21 @@ export default function({parentElement, data, setStateValue}) {
   const label = parentElement.querySelector('label');
   const input = parentElement.querySelector('input');
   label.textContent = data.label;
-  const storageKey = 'cf-vp-predictor:last-handle';
-
-  // Only the first mount reads localStorage. Later reruns use Python state.
+  const notice = parentElement.querySelector('small');
+  const field = 'lastHandle';
   if (!input.dataset.initialized) {
     input.dataset.initialized = '1';
-    let saved = null;
-    try { saved = window.localStorage.getItem(storageKey); } catch (_) {}
-    const initial = saved && saved.trim() ? saved.trim() : (data.value || '');
-    input.value = initial;
-    if (initial !== data.value) setStateValue('value', initial);
-  } else if (input !== document.activeElement && input.value !== data.value) {
     input.value = data.value || '';
+    settings({op:'get', field}, notice).then(saved => {
+      if (!input.isConnected || input.dataset.edited || typeof saved !== 'string') return;
+      input.value = saved;
+      if (saved !== data.value) setStateValue('value', saved);
+    });
   }
 
   input.oninput = () => {
-    try {
-      const value = input.value.trim();
-      if (value) window.localStorage.setItem(storageKey, value);
-      else window.localStorage.removeItem(storageKey);
-    } catch (_) { /* private browsing or blocked storage */ }
+    input.dataset.edited = '1';
+    settings({op:'set', field, value:input.value.trim()}, notice);
   };
   const commit = () => {
     const value = input.value.trim();
@@ -72,7 +69,7 @@ _handle_component = st.components.v2.component(
     "cf_vp_persistent_handle",
     html=_HANDLE_HTML,
     css=_HANDLE_CSS,
-    js=_HANDLE_JS,
+    js=STORAGE_JS + _HANDLE_JS,
 )
 
 
