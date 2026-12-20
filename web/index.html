@@ -25,6 +25,6 @@ window.addEventListener('message', event => {
   const reply = accessSettings(msg);
   event.source.postMessage({channel: msg.channel, id: msg.id, ...reply}, origin);
 });
-frame.src = origin + '/?embed=true';
+frame.src = origin + '/~/+/?embed=true';
 </script>
 </html>

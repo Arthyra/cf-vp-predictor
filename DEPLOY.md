@@ -12,3 +12,5 @@
 浏览器在入口域名下保存 cf-vp-predictor:v1。清理网站数据会删除设置。直接访问 Streamlit 时使用原站自己的存储。旧版数据不迁移。回滚时可将入口临时 302 跳转到原站，保留新域名的数据。
 
 本地验证可运行 python -m unittest test_unrated_storage test_app_startup 和 node --test test_storage.cjs。生产运行不依赖 Node。
+
+正式入口直接嵌入 Streamlit 当前的 /~/+/?embed=true 渲染路径，以避免中间页面拦截通信。此路径由平台管理。若平台变更路径或应用休眠后无法打开，请先通过 Open directly 唤醒原站，再核对嵌入地址并刷新入口。
