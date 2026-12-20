@@ -15,7 +15,7 @@ wrangler pages deploy dist --project-name cfvp --branch migration
 wrangler pages deploy dist --project-name cfvp --branch main
 ~~~
 
-预览时检查真实账号、进度、取消、图表、Unrated 切换及刷新恢复。生产入口为 https://cfvp.arthyra.cn 。浏览器沿用 cf-vp-predictor:v1，预览域名不共享生产数据。
+预览时检查真实账号、进度、取消、图表、Unrated 切换及刷新恢复。生产入口为 https://cfvp.arthyra.cn 。浏览器沿用 cf-vp-predictor:v1，预览域名不共享生产数据。上次完整结果保存在同一浏览器的 cf-vp-predictor:last-result:v1。回访时先恢复结果，再重新获取个人数据，失败时保留快照。清除对应账号缓存也会移除快照，但保留 Unrated 选择。发布后确认 /v2 和 /v2/ 均以 301 指向 /。
 
 仅 /api/* 触发 Cloudflare Worker。代理限定五个公开只读接口，个人记录不做边缘缓存。浏览器按账号清理个人缓存，历史比赛缓存按比赛编号共享。首次加载长历史需要逐场获取数据，遇到缺失需重试或确认对应 VP 为 Unrated。
 

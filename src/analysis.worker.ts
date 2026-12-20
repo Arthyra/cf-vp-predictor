@@ -12,6 +12,8 @@ import {
 const send = (data: unknown) => self.postMessage(data);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const cache = self.caches?.open("cfvp-responses-v1").catch(() => null);
+let fresh = false,
+  updated = 0;
 let next = 0;
 let queue = Promise.resolve();
 function pace() {
@@ -30,7 +32,11 @@ async function get<T>(
   const db = await cache;
   const hit = await db?.match(url).catch(() => null);
   const ttl = personal ? 300 : method === "contest.list" ? 86400 : 2592000;
-  if (hit && Date.now() - Number(hit.headers.get("saved")) < ttl * 1000)
+  if (
+    !(personal && fresh) &&
+    hit &&
+    Date.now() - Number(hit.headers.get("saved")) < ttl * 1000
+  )
     return hit.json();
   // Edge cache reads don't consume the upstream request quota.
   let cached: Response | undefined;
@@ -107,11 +113,14 @@ let events: Round[] = [],
   warnings: string[] = [],
   blocked = false;
 const changes = new Map<number, Change[]>();
-function compute(keys: string[]) {
+function compute(keys: string[], recomputed = false) {
   const excluded = new Set(keys);
   const withVP = simulate(events, changes, excluded);
   const missing = events.filter((e) => e.key === withVP.missing);
   send({
+    keys,
+    updated,
+    recomputed,
     result: {
       events,
       official,
@@ -215,12 +224,14 @@ async function load(handle: string, keys: string[]) {
     }
   });
   events.sort((a, b) => a.ts - b.ts || (a.key < b.key ? -1 : 1));
+  updated = Date.now();
   compute(keys);
 }
-self.onmessage = async ({ data: { handle, keys, action } }) => {
+self.onmessage = async ({ data: { handle, keys, action, fresh: refresh } }) => {
   try {
-    if (action === "compute") compute(keys);
+    if (action === "compute") compute(keys, true);
     else {
+      fresh = !!refresh;
       await load(handle, keys);
     }
   } catch (e) {

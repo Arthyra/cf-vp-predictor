@@ -1,4 +1,4 @@
-import { memo, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { type Round, type Official, type simulate } from "./model.ts";
 import type { Series } from "./Chart";
@@ -15,6 +15,29 @@ type Data = {
 };
 type Settings = { lastHandle?: string; unratedVPs?: Record<string, string[]> };
 const storage = "cf-vp-predictor:v1";
+const snapshotKey = "cf-vp-predictor:last-result:v1";
+type Snapshot = { name: string; data: Data; keys: string[]; saved: number };
+function restore(): Snapshot | undefined {
+  try {
+    const saved = JSON.parse(localStorage.getItem(snapshotKey) || "null");
+    if (
+      saved &&
+      typeof saved.name === "string" &&
+      /^[\w.-]{1,32}$/.test(saved.name) &&
+      Number.isFinite(saved.saved) &&
+      Array.isArray(saved.keys) &&
+      Array.isArray(saved.data?.events) &&
+      saved.data.events.length &&
+      Array.isArray(saved.data.official) &&
+      Array.isArray(saved.data.withVP?.history) &&
+      Array.isArray(saved.data.warnings) &&
+      Array.isArray(saved.data.missing)
+    )
+      return saved;
+  } catch {
+    /* Storage may be blocked. */
+  }
+}
 const date = (ts: number) =>
   new Date(ts * 1000).toISOString().replace("T", " ").slice(0, 16);
 const signed = (n: number) => (n > 0 ? "+" + n : String(n));
@@ -63,9 +86,11 @@ const OfficialPreview = memo(function OfficialPreview({
 function App() {
   const [en, lang] = useState(false);
   const tr = (zh: string, eng: string) => (en ? eng : zh);
-  const [handle, setHandle] = useState(initial),
-    [owner, setOwner] = useState("");
-  const [data, setData] = useState<Data>(),
+  const [last, setLast] = useState(restore);
+  const [handle, setHandle] = useState(() => last?.name ?? initial()),
+    [owner, setOwner] = useState(last?.name ?? "");
+  const [refreshing, refresh] = useState(false);
+  const [data, setData] = useState<Data | undefined>(last?.data),
     [error, setError] = useState(""),
     [notice, notify] = useState(false);
   const [summary, report] = useState<Official[]>();
@@ -76,7 +101,7 @@ function App() {
     cid?: number;
   }>();
   const [preview, peek] = useState<Round[]>([]),
-    [keys, select] = useState<string[]>([]);
+    [keys, select] = useState<string[]>(last?.keys ?? []);
   const [official, show] = useState(true),
     [unrated, display] = useState(true),
     [onlyVP, filter] = useState(false);
@@ -98,18 +123,50 @@ function App() {
       notify(true);
     }
   }
+  const landing = !data && !progress;
+  const [recent, setRecent] = useState(initial);
+  const started = useRef(false);
+  useEffect(() => {
+    let disposed = false;
+    if (last) run(last.name);
+    else if (valid && "caches" in window) {
+      // Previous releases stored responses but no rendered result.
+      Promise.resolve()
+        .then(() => caches.open("cfvp-responses-v1"))
+        .then(async (db) => {
+          const hits = await Promise.all(
+            ["user.rating", "user.status"].map((method) =>
+              db.match(
+                "/api/" + method + "?handle=" + encodeURIComponent(name),
+              ),
+            ),
+          );
+          if (!disposed && !started.current && hits.every(Boolean)) run();
+        })
+        .catch(() => {});
+    }
+    return () => {
+      disposed = true;
+      worker.current?.terminate();
+    };
+  }, []);
   function stop() {
+    refresh(false);
     worker.current?.terminate();
     worker.current = null;
     update(undefined);
     peek([]);
   }
-  function run() {
-    if (!valid) return;
+  function run(target = handle.trim()) {
+    if (!/^[\w.-]{1,32}$/.test(target)) return;
+    const name = target;
+    setHandle(name);
+    started.current = true;
     stop();
+    const retain = last?.name === name;
     report(undefined);
     setOwner(name);
-    setData(undefined);
+    setData(retain ? last.data : undefined);
     setError("");
     inspect("");
     filter(false);
@@ -122,14 +179,15 @@ function App() {
     } catch {
       notify(true);
     }
-    select(ids);
-    save(name);
+    select(retain ? last.keys : ids);
     const w = new Worker(new URL("./analysis.worker.ts", import.meta.url), {
       type: "module",
     });
     worker.current = w;
-    update({ stage: 0 });
+    if (retain) refresh(true);
+    else update({ stage: 0 });
     w.onerror = () => {
+      if (worker.current !== w) return;
       setError(
         tr(
           "计算线程启动失败，请刷新页面。",
@@ -141,21 +199,79 @@ function App() {
     w.onmessage = ({ data: m }) => {
       if (w !== worker.current) return;
       if (m.error) {
-        setError(m.error);
+        setError(
+          retain
+            ? tr(
+                "后台更新失败，仍显示上次结果。",
+                "Refresh failed. Showing saved results.",
+              )
+            : m.error,
+        );
         stop();
       } else if (m.result) {
         report(undefined);
-        setData(m.result);
+        const result: Data = m.result;
+        if (
+          retain &&
+          !m.recomputed &&
+          (result.blocked ||
+            result.missing.length ||
+            !result.events.length ||
+            result.warnings.length)
+        ) {
+          setError(
+            tr(
+              "更新未完成，仍显示上次结果。",
+              "Update incomplete. Showing saved results.",
+            ),
+          );
+          stop();
+          return;
+        }
+        refresh(false);
+        select(m.keys);
+        setData(result);
+        if (!result.blocked && !result.missing.length && result.events.length) {
+          const snapshot = {
+            name,
+            data: result,
+            keys: m.keys,
+            saved: m.updated,
+          };
+          setRecent(name);
+          setLast(snapshot);
+          save(name);
+          try {
+            localStorage.setItem(snapshotKey, JSON.stringify(snapshot));
+          } catch {
+            notify(true);
+          }
+        }
         update(undefined);
         peek([]);
-      } else if (m.summary) report(m.summary);
+      } else if (retain) return;
+      else if (m.summary) report(m.summary);
       else if (m.preview) peek(m.preview);
       else update(m);
     };
-    w.postMessage({ handle: name, keys: ids });
+    w.postMessage({ handle: name, keys: ids, fresh: retain });
   }
   async function clearCache() {
+    started.current = true;
     try {
+      if (recent.toLowerCase() === name.toLowerCase()) {
+        setRecent("");
+        save("");
+      }
+      if (last?.name.toLowerCase() === name.toLowerCase()) {
+        localStorage.removeItem(snapshotKey);
+        setLast(undefined);
+      }
+      if (owner.toLowerCase() === name.toLowerCase()) {
+        stop();
+        setData(undefined);
+        setError("");
+      }
       const store = await caches.open("cfvp-responses-v1");
       for (const r of await store.keys()) {
         if (
@@ -245,7 +361,7 @@ function App() {
   );
   return (
     <>
-      <header>
+      <header className={landing ? "start-header" : ""}>
         <nav>
           <strong>
             <img src="/logo.svg" width="26" alt="" />
@@ -269,8 +385,22 @@ function App() {
           </a>
         </nav>
       </header>
-      <main>
+      <main className={landing ? "landing" : ""}>
         <div className="query">
+          {landing && (
+            <>
+              <h1>
+                <img src="/logo.svg" alt="" width="46" />
+                CF VP Predictor
+              </h1>
+              <p>
+                {tr(
+                  "输入 Codeforces 用户名，查看计入 VP 后的 Rating 走势。",
+                  "See how virtual rounds affect your Codeforces rating.",
+                )}
+              </p>
+            </>
+          )}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -283,12 +413,13 @@ function App() {
               required
               maxLength={32}
               disabled={!!progress}
+              autoFocus={landing}
               value={handle}
               autoComplete="off"
               spellCheck={false}
               onChange={(e) => {
                 setHandle(e.target.value);
-                save(e.target.value.trim());
+                started.current = true;
                 clear(false);
               }}
             />
@@ -303,19 +434,28 @@ function App() {
                 {tr("取消", "Cancel")}
               </button>
             ) : (
-              <button disabled={!valid}>{tr("查询", "Run")}</button>
+              <button disabled={!valid || (refreshing && active)}>
+                {active && data ? tr("刷新", "Refresh") : tr("查询", "Run")}
+              </button>
             )}
-            <button
-              type="button"
-              className="light"
-              disabled={!valid || !!progress}
-              onClick={clearCache}
-            >
-              {cleared
-                ? tr("缓存已清除", "Cache cleared")
-                : tr("清缓存", "Clear user cache")}
-            </button>
           </form>
+          {landing && recent && (
+            <button className="recent" onClick={() => run(recent)}>
+              {tr("最近查询", "Recent")} · {recent}
+            </button>
+          )}
+          {data && last?.data === data && (
+            <small role="status">
+              {tr("上次更新", "Updated")}{" "}
+              {new Date(last.saved).toLocaleString(en ? "en-US" : "zh-CN", {
+                month: "short",
+                day: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+              {refreshing && tr(" · 正在后台更新", " · Refreshing")}
+            </small>
+          )}
         </div>
         {name && !valid && (
           <p role="alert">
@@ -333,7 +473,7 @@ function App() {
         {error && (
           <section role="alert">
             {error}{" "}
-            <button onClick={run} disabled={!valid}>
+            <button onClick={() => run()} disabled={!valid}>
               {tr("重试", "Retry")}
             </button>
           </section>
@@ -399,7 +539,9 @@ function App() {
                   "Incomplete data. Retry or exclude VPs with missing ratings.",
                 )}{" "}
                 {data.missing.map((e) => e.name).join(", ")}{" "}
-                {active && <button onClick={run}>{tr("重试", "Retry")}</button>}
+                {active && (
+                  <button onClick={() => run()}>{tr("重试", "Retry")}</button>
+                )}
               </section>
             )}
             {!!data.warnings.length && (
@@ -545,6 +687,7 @@ function App() {
                                   {e.details && (
                                     <input
                                       type="checkbox"
+                                      disabled={refreshing || !worker.current}
                                       aria-label={"Unrated " + e.key}
                                       checked={keys.includes(e.key)}
                                       onChange={() => toggle(e.key)}
@@ -653,6 +796,18 @@ function App() {
           <a href="https://github.com/Arthyra/cf-vp-predictor#readme">
             {tr("模型说明", "Methodology")}
           </a>
+          {valid && !progress && (
+            <button
+              type="button"
+              className="cache-action"
+              title={name}
+              onClick={clearCache}
+            >
+              {cleared
+                ? tr("缓存已清除", "Cache cleared")
+                : tr("清缓存", "Clear user cache")}
+            </button>
+          )}
         </footer>
       </main>
     </>
