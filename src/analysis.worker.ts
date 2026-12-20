@@ -13,6 +13,14 @@ const send = (data: unknown) => self.postMessage(data);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const cache = self.caches?.open("cfvp-responses-v1").catch(() => null);
 let next = 0;
+let queue = Promise.resolve();
+function pace() {
+  queue = queue.then(async () => {
+    await sleep(Math.max(0, next - Date.now()));
+    next = Date.now() + 2100;
+  });
+  return queue;
+}
 async function get<T>(
   method: string,
   param: string,
@@ -24,14 +32,26 @@ async function get<T>(
   const ttl = personal ? 300 : method === "contest.list" ? 86400 : 2592000;
   if (hit && Date.now() - Number(hit.headers.get("saved")) < ttl * 1000)
     return hit.json();
+  // Edge cache reads don't consume the upstream request quota.
+  let cached: Response | undefined;
+  if (!personal) {
+    cached = await fetch(url + "&cached=1", {
+      signal: AbortSignal.timeout(4500),
+    }).catch(() => undefined);
+  }
   for (let i = 0; ; i++) {
-    await sleep(Math.max(0, next - Date.now()));
-    next = Date.now() + 2100;
     try {
-      const direct = personal ? i !== 1 : i === 1;
-      const r = await fetch(direct ? "https://codeforces.com" + url : url, {
-        signal: AbortSignal.timeout(65000),
-      });
+      let r: Response;
+      if (i === 0 && cached?.status === 200) r = cached;
+      else {
+        await pace();
+        const direct = i === 1;
+        r = await fetch(direct ? "https://codeforces.com" + url : url, {
+          signal: AbortSignal.timeout(
+            i === 0 ? (method === "user.rating" ? 6000 : 20000) : 45000,
+          ),
+        });
+      }
       const body = await r.text();
       if (!r.headers.get("Content-Type")?.includes("json"))
         throw Error(body.slice(0, 100) || String(r.status));
@@ -90,48 +110,78 @@ const changes = new Map<number, Change[]>();
 function compute(keys: string[]) {
   const excluded = new Set(keys);
   const withVP = simulate(events, changes, excluded);
-  const baseline = simulate(events, changes, excluded, false);
-  const missing = events.filter((e) =>
-    [withVP.missing, baseline.missing].includes(e.key),
-  );
+  const missing = events.filter((e) => e.key === withVP.missing);
   send({
-    result: { events, official, withVP, baseline, warnings, missing, blocked },
+    result: {
+      events,
+      official,
+      withVP,
+      warnings,
+      missing,
+      blocked,
+    },
   });
+}
+
+async function loadContests(
+  ids: number[],
+  stage: number,
+  read: (cid: number) => Promise<void>,
+) {
+  let index = 0,
+    done = 0;
+  async function consume() {
+    while (index < ids.length) {
+      const cid = ids[index++];
+      send({ stage, i: done + 1, total: ids.length, cid });
+      await read(cid);
+      done++;
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, ids.length) }, consume));
 }
 
 async function load(handle: string, keys: string[]) {
   const param = "handle=" + encodeURIComponent(handle);
   send({ stage: 0 });
-  official = await get("user.rating", param, true);
-  const runs = group(
-    await get<Submission[]>("user.status", param, true),
-  ).filter((r) => r.cid < 100000);
+  const [ratings, submissions] = await Promise.all([
+    get<Official[]>("user.rating", param, true).then((rows) => {
+      send({ summary: rows });
+      return rows;
+    }),
+    get<Submission[]>("user.status", param, true),
+  ]);
+  official = ratings;
+
+  const runs = group(submissions).filter((r) => r.cid < 100000);
   if (!runs.length && !official.length) {
     compute(keys);
     return;
   }
   const starts = new Map<number, number>();
-  try {
-    const list = await get<{ id: number; startTimeSeconds: number }[]>(
-      "contest.list",
-      "gym=false",
-    );
-    for (const c of list) starts.set(c.id, c.startTimeSeconds);
-  } catch (e) {
-    warnings.push(String(e));
+  if (runs.length) {
+    try {
+      const list = await get<{ id: number; startTimeSeconds: number }[]>(
+        "contest.list",
+        "gym=false",
+      );
+      for (const c of list) starts.set(c.id, c.startTimeSeconds);
+    } catch (e) {
+      warnings.push(String(e));
+    }
   }
-  events = official.map((r) => ({
+  events = official.map((r, i) => ({
     key: "REAL:" + r.contestId + ":" + r.ratingUpdateTimeSeconds,
     cid: r.contestId,
     ts: starts.get(r.contestId) || r.ratingUpdateTimeSeconds,
     name: r.contestName,
     rank: r.rank,
+    officialDelta: r.newRating - (official[i - 1]?.newRating ?? 0),
   }));
-  if (events.some((e) => !starts.has(e.cid)))
+  if (runs.length && events.some((e) => !starts.has(e.cid)))
     warnings.push("contest.list → ratingUpdateTimeSeconds");
   const ids = [...new Set(runs.map((r) => r.cid))];
-  for (const [i, cid] of ids.entries()) {
-    send({ stage: 1, i: i + 1, total: ids.length, cid });
+  await loadContests(ids, 1, async (cid) => {
     try {
       const table = await get<Standings>(
         "contest.standings",
@@ -153,28 +203,26 @@ async function load(handle: string, keys: string[]) {
       blocked = true;
       warnings.push("#" + cid + " · " + e);
     }
-  }
-  events.sort((a, b) => a.ts - b.ts || (a.key < b.key ? -1 : 1));
-  const all = [...new Set(events.map((e) => e.cid))];
-  send({ preview: events.slice(0, 10) });
-  for (const [i, cid] of all.entries()) {
-    send({ stage: 2, i: i + 1, total: all.length, cid });
+    if (!events.some((e) => e.cid === cid && e.details)) return;
+    send({ preview: events.filter((e) => e.details).slice(-10) });
     try {
-      const rows = await get<Change[]>(
-        "contest.ratingChanges",
-        "contestId=" + cid,
+      changes.set(
+        cid,
+        await get<Change[]>("contest.ratingChanges", "contestId=" + cid),
       );
-      changes.set(cid, rows);
     } catch (e) {
       warnings.push("#" + cid + " · " + e);
     }
-  }
+  });
+  events.sort((a, b) => a.ts - b.ts || (a.key < b.key ? -1 : 1));
   compute(keys);
 }
 self.onmessage = async ({ data: { handle, keys, action } }) => {
   try {
     if (action === "compute") compute(keys);
-    else await load(handle, keys);
+    else {
+      await load(handle, keys);
+    }
   } catch (e) {
     send({ error: String(e) });
   }

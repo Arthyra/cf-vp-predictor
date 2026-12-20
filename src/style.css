@@ -4,7 +4,7 @@
 body {
   margin: 0;
   color: #151a3e;
-  background: #f7f8fc;
+  background: #fff;
   font:
     15px/1.6 Inter,
     "Segoe UI",
@@ -18,7 +18,7 @@ header {
 }
 main,
 nav {
-  max-width: 1240px;
+  max-width: 1060px;
   width: 92%;
   margin: auto;
 }
@@ -33,7 +33,7 @@ label {
   gap: 12px;
 }
 nav {
-  height: 68px;
+  height: 57px;
   gap: 25px;
 }
 nav strong,
@@ -45,20 +45,14 @@ nav strong {
   letter-spacing: -0.6px;
 }
 a {
-  color: #423aca;
+  color: #245597;
   text-decoration: none;
 }
 a:hover {
   text-decoration: underline;
 }
 main {
-  padding: 40px 0;
-}
-h1 {
-  font-size: clamp(29px, 4vw, 42px);
-  line-height: 1.25;
-  letter-spacing: -1.4px;
-  margin: 0;
+  padding: 28px 0;
 }
 p,
 small,
@@ -83,7 +77,7 @@ input,
 select {
   font: inherit;
   color: inherit;
-  accent-color: #5145d9;
+  accent-color: #245597;
 }
 button,
 select,
@@ -94,9 +88,9 @@ label {
 button,
 form input,
 select {
-  padding: 10px 17px;
+  padding: 7px 13px;
   border: 1px solid #d8dced;
-  border-radius: 9px;
+  border-radius: 4px;
   background: white;
   max-width: 100%;
 }
@@ -105,7 +99,7 @@ form input {
 }
 button {
   font-weight: 600;
-  background: #5046df;
+  background: #245597;
   color: white;
   border-color: transparent;
 }
@@ -125,50 +119,38 @@ nav .light {
   padding: 4px 12px;
 }
 form {
-  margin-bottom: 34px;
-}
-section,
-.metrics > div {
-  background: white;
-  border: 1px solid #e0e3ef;
-  border-radius: 15px;
-  padding: 24px;
-  margin: 18px 0;
-  box-shadow: 0 3px 7px #22265604;
-}
-.intro {
-  display: grid;
-  grid-template-columns: 1.3fr 1fr;
-  gap: 6%;
-  padding: 5%;
-  align-items: center;
-}
-.intro p:last-child {
   margin-bottom: 0;
 }
-.intro svg {
-  width: 100%;
+section {
+  padding: 18px 0;
+  margin: 12px 0;
+  border-top: 1px solid #c9d1dc;
+}
+.query {
+  margin: 0 0 25px;
+}
+.query small {
+  display: block;
+  margin-top: 8px;
 }
 footer {
   margin-top: 26px;
   max-width: 900px;
 }
 .metrics {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 14px;
-  margin: 18px 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 44px;
+  margin: 10px 0;
 }
 .metrics > div {
-  margin: 0;
-  padding: 18px 22px;
-  background: linear-gradient(120deg, #fff, #f1f0ff);
-  color: #545b77;
+  color: #516078;
+  font-size: 14px;
 }
 .metrics strong {
   display: block;
   color: #161944;
-  font-size: 32px;
+  font-size: 24px;
 }
 .row,
 form,
@@ -224,7 +206,7 @@ tr:hover {
   font-size: 12px;
   padding: 1px 7px;
   background: #eeebff;
-  color: #4f44d4;
+  color: #245597;
 }
 input[type="checkbox"] {
   width: 17px;
@@ -238,14 +220,14 @@ label {
 progress {
   display: block;
   width: 100%;
-  accent-color: #5545ec;
+  accent-color: #245597;
   margin: 16px 0;
 }
 details {
   margin: 12px 0;
 }
 summary {
-  color: #5146cb;
+  color: #245597;
 }
 select {
   max-width: min(100%, 600px);
@@ -276,16 +258,12 @@ select {
   h2 {
     font-size: 18px;
   }
-  .intro {
-    display: flex;
-    flex-direction: column;
-    gap: 25px;
-  }
-  .intro svg {
-    max-width: 340px;
-  }
   form input {
     width: 100%;
+  }
+  form select {
+    max-width: 100%;
+    padding: 7px 5px;
   }
   form button {
     flex: auto;
@@ -294,6 +272,7 @@ select {
     padding: 16px;
   }
   .metrics {
+    display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 9px;
   }

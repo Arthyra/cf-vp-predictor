@@ -27,6 +27,12 @@ export default {
     if (!user) {
       const hit = await cache.match(key);
       if (hit) return hit;
+      // Parallel probes must never fan out to Codeforces.
+      if (p.get("cached") === "1")
+        return new Response(null, {
+          status: 204,
+          headers: { "Cache-Control": "no-store" },
+        });
     }
     const upstream = await fetch(
       "https://codeforces.com/api/" + method + "?" + query,

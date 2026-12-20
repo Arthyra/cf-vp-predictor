@@ -88,3 +88,52 @@ test("proxy only accepts whitelisted public read methods and valid parameters", 
     assert.ok([400, 404].includes(response.status));
   }
 });
+
+test("official history decays VP impact on official rounds and respects exclusions", () => {
+  const a = {
+    key: "a",
+    ts: 1700000000,
+    name: "A",
+    cid: 10,
+    rank: 1,
+    officialDelta: 500,
+  };
+  const b = { key: "b", ts: a.ts + 1, name: "B", cid: 11, rank: 1, details };
+  const c = { ...a, key: "c", ts: b.ts + 1, officialDelta: 340 };
+  const changes = new Map([[11, rows]]);
+  const events = [a, b, c];
+  const path = simulate(events, changes, new Set());
+  assert.deepEqual(
+    path.history.map((x) => x.rating),
+    [500, 502, 842],
+  );
+  const later = simulate(
+    [...events, { ...c, ts: c.ts + 1, key: "d", officialDelta: 0 }],
+    changes,
+    new Set(),
+  );
+  assert.equal(later.rating, 841);
+  assert.equal(simulate(events, changes, new Set(), false).rating, 840);
+  assert.equal(simulate(events, new Map(), new Set(["b"])).rating, 840);
+  assert.equal(simulate(events, new Map(), new Set()).missing, "b");
+});
+
+test("parallel cache misses cannot trigger upstream requests", async (t) => {
+  t.mock.method(globalThis, "fetch", () => {
+    throw Error("unexpected upstream request");
+  });
+  const before = globalThis.caches;
+  try {
+    globalThis.caches = { default: { match: async () => undefined } };
+    const response = await worker.fetch(
+      new Request(
+        "https://example.org/api/contest.ratingChanges?contestId=2&cached=1",
+      ),
+    );
+    assert.equal(response.status, 204);
+    assert.equal(fetch.mock.callCount(), 0);
+  } finally {
+    if (before) globalThis.caches = before;
+    else delete globalThis.caches;
+  }
+});

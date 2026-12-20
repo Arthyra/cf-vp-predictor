@@ -33,6 +33,7 @@ export type Round = {
   ts: number;
   name: string;
   rank: number;
+  officialDelta?: number;
   details?: NonNullable<ReturnType<typeof reconstruct>>;
 };
 export type Run = { cid: number; start: number; items: Submission[] };
@@ -178,6 +179,11 @@ export function simulate(
   let internal = modern ? 1400 : 100,
     count = 0,
     rating = 0;
+  const hasOfficialHistory = events.some((e) => e.officialDelta !== undefined);
+  let official = 0,
+    impact = 0;
+  const adjustment = () =>
+    modern ? ([1400, 900, 550, 300, 150, 50][count] ?? 0) : 0;
   const history: {
     key: string;
     rating: number;
@@ -190,19 +196,41 @@ export function simulate(
   for (const e of events) {
     if (e.details && !includeVP) continue;
     const unrated = !!e.details && excluded.has(e.key);
+    // Estimate the change in official delta at the simulated starting rating.
+    // Keep a fractional impact so small gaps decay rather than sticking at one point.
+    if (e.officialDelta !== undefined) {
+      official += e.officialDelta;
+      impact *= 0.75;
+      const delta = official + Math.round(impact) - rating;
+      rating += delta;
+      count++;
+      internal = rating + adjustment();
+      history.push({
+        key: e.key,
+        rating,
+        delta,
+        model: delta,
+        proxies: [],
+        unrated: false,
+        ts: e.ts,
+      });
+      continue;
+    }
     const rows = changes.get(e.cid);
     if (!unrated && !rows?.length) return { history, rating, missing: e.key };
     const { delta, proxies } = unrated
       ? { delta: 0, proxies: [] }
       : estimate(internal, e.rank, rows!);
     const before = rating;
-    if (!unrated) {
+    if (hasOfficialHistory) {
+      impact += delta;
+      internal += delta;
+      rating += delta;
+    } else if (!unrated) {
       internal += delta;
       count++;
     }
-    rating = count
-      ? internal - (modern ? ([1400, 900, 550, 300, 150, 50][count] ?? 0) : 0)
-      : 0;
+    if (!hasOfficialHistory) rating = count ? internal - adjustment() : 0;
     history.push({
       key: e.key,
       rating,

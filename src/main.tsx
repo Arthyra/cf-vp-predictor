@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { type Round, type Official, type simulate } from "./model.ts";
 import type { Series } from "./Chart";
@@ -9,7 +9,6 @@ type Data = {
   events: Round[];
   official: Official[];
   withVP: Path;
-  baseline: Path;
   warnings: string[];
   missing: Round[];
   blocked: boolean;
@@ -31,6 +30,36 @@ function initial() {
     return "";
   }
 }
+const OfficialPreview = memo(function OfficialPreview({
+  rows,
+  name,
+  label,
+}: {
+  rows: Official[];
+  name: string;
+  label: string;
+}) {
+  return (
+    <>
+      <h2>
+        {name} · {label} {rows.at(-1)?.newRating}
+      </h2>
+      <Chart
+        series={[
+          {
+            name: label,
+            color: "#128878",
+            points: rows.map((r) => [
+              r.ratingUpdateTimeSeconds * 1000,
+              r.newRating,
+              r.contestName,
+            ]),
+          },
+        ]}
+      />
+    </>
+  );
+});
 function App() {
   const [en, lang] = useState(false);
   const tr = (zh: string, eng: string) => (en ? eng : zh);
@@ -39,6 +68,7 @@ function App() {
   const [data, setData] = useState<Data>(),
     [error, setError] = useState(""),
     [notice, notify] = useState(false);
+  const [summary, report] = useState<Official[]>();
   const [progress, update] = useState<{
     stage: number;
     i?: number;
@@ -77,6 +107,7 @@ function App() {
   function run() {
     if (!valid) return;
     stop();
+    report(undefined);
     setOwner(name);
     setData(undefined);
     setError("");
@@ -113,10 +144,12 @@ function App() {
         setError(m.error);
         stop();
       } else if (m.result) {
+        report(undefined);
         setData(m.result);
         update(undefined);
         peek([]);
-      } else if (m.preview) peek(m.preview);
+      } else if (m.summary) report(m.summary);
+      else if (m.preview) peek(m.preview);
       else update(m);
     };
     w.postMessage({ handle: name, keys: ids });
@@ -144,8 +177,7 @@ function App() {
     save(owner, next);
     worker.current?.postMessage({ action: "compute", keys: next });
   }
-  const path = data?.withVP,
-    base = data?.baseline;
+  const path = data?.withVP;
   const incomplete = !!data && (data.blocked || !!data.missing.length);
   const real = data?.official.at(-1)?.newRating ?? 0;
   const byKey = new Map(path?.history.map((p) => [p.key, p]));
@@ -172,13 +204,7 @@ function App() {
         ]
       : [];
   const series: Series[] = [
-    { name: tr("含 VP", "With VP"), color: "#4e46e5", points: pts(path) },
-    {
-      name: tr("不含 VP", "Without VP"),
-      color: "#ef8a25",
-      points: pts(base),
-      style: "dash",
-    },
+    { name: tr("含 VP", "With VP"), color: "#214b91", points: pts(path) },
   ];
   if (official && data?.official.length)
     series.push({
@@ -194,7 +220,7 @@ function App() {
     series.push({
       name: "VP",
       style: "dots",
-      color: "#6144ef",
+      color: "#214b91",
       points: vps.flatMap((e) => {
         const r = byKey.get(e.key);
         return r && (unrated || !r.unrated)
@@ -206,14 +232,8 @@ function App() {
     tr("模拟 Rating", "Simulated rating"),
     tr("官方 Rating", "Official rating"),
     tr("VP 模拟贡献", "VP impact"),
-    tr("基线误差", "Baseline error"),
   ];
-  const values = [
-    path?.rating,
-    real,
-    signed((path?.rating ?? 0) - (base?.rating ?? 0)),
-    signed((base?.rating ?? 0) - real),
-  ];
+  const values = [path?.rating, real, signed((path?.rating ?? 0) - real)];
   const link = (e: Round) => (
     <a
       href={"https://codeforces.com/contest/" + e.cid}
@@ -245,63 +265,58 @@ function App() {
             target="_blank"
             rel="noreferrer"
           >
-            GitHub ↗
+            GitHub
           </a>
         </nav>
       </header>
       <main>
-        <h1>{tr("Rating 模拟器", "Rating simulator")}</h1>
-        <p>
-          {tr(
-            "如果虚拟参赛也计入 Rating，你的分数会怎样变化？",
-            "How would your rating change if virtual rounds counted?",
-          )}
-        </p>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            run();
-          }}
-        >
-          <input
-            aria-label="Codeforces Handle"
-            placeholder="Codeforces Handle"
-            required
-            maxLength={32}
-            disabled={!!progress}
-            value={handle}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(e) => {
-              setHandle(e.target.value);
-              save(e.target.value.trim());
-              clear(false);
+        <div className="query">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              run();
             }}
-          />
-          {progress ? (
+          >
+            <input
+              aria-label="Codeforces Handle"
+              placeholder="Codeforces Handle"
+              required
+              maxLength={32}
+              disabled={!!progress}
+              value={handle}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => {
+                setHandle(e.target.value);
+                save(e.target.value.trim());
+                clear(false);
+              }}
+            />
+            {progress ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  stop();
+                }}
+              >
+                {tr("取消", "Cancel")}
+              </button>
+            ) : (
+              <button disabled={!valid}>{tr("查询", "Run")}</button>
+            )}
             <button
               type="button"
-              onClick={(e) => {
-                e.preventDefault();
-                stop();
-              }}
+              className="light"
+              disabled={!valid || !!progress}
+              onClick={clearCache}
             >
-              {tr("取消", "Cancel")}
+              {cleared
+                ? tr("缓存已清除", "Cache cleared")
+                : tr("清缓存", "Clear user cache")}
             </button>
-          ) : (
-            <button disabled={!valid}>{tr("开始模拟", "Simulate")} →</button>
-          )}
-          <button
-            type="button"
-            className="light"
-            disabled={!valid || !!progress}
-            onClick={clearCache}
-          >
-            {cleared
-              ? tr("缓存已清除", "Cache cleared")
-              : tr("清除账号缓存", "Clear user cache")}
-          </button>
-        </form>
+          </form>
+        </div>
         {name && !valid && (
           <p role="alert">
             {tr(
@@ -332,7 +347,7 @@ function App() {
                     "读取官方 Rating 和提交记录",
                     "Loading rating and submissions",
                   ),
-                  tr("重建 VP 排名", "Reconstructing VP ranks"),
+                  tr("读取 VP", "Loading VPs"),
                   tr("读取比赛 Rating 变化", "Loading contest rating changes"),
                 ][progress.stage]
               }
@@ -346,15 +361,18 @@ function App() {
               max={progress.total || 1}
               value={progress.i ? progress.i - 1 : undefined}
             />
-            <small>
-              {tr(
-                "首次分析按比赛逐场读取，长历史可能需要几分钟。",
-                "The first run can take several minutes for long histories.",
-              )}
-            </small>
+            {summary && summary.length > 0 && (
+              <OfficialPreview
+                rows={summary}
+                name={owner}
+                label={tr("官方 Rating", "Official rating")}
+              />
+            )}
             {preview.length > 0 && (
-              <details>
-                <summary>{tr("前 10 场预览", "First 10 rounds")}</summary>
+              <details open>
+                <summary>
+                  {tr("已读取的 VP（最近 10 场）", "Loaded VPs (last 10)")}
+                </summary>
                 {preview.map((e) => (
                   <p key={e.key}>
                     {date(e.ts)} · {e.details ? "VP" : "CF"} · {link(e)} · #
@@ -363,73 +381,6 @@ function App() {
                 ))}
               </details>
             )}
-          </section>
-        )}
-        {!data && !progress && !error && (
-          <section className="intro">
-            <div>
-              <h2>
-                {tr(
-                  "从一场 VP 到整条 Rating 曲线",
-                  "From a virtual round to a rating history",
-                )}
-              </h2>
-              <p>
-                {tr(
-                  "输入 Codeforces 用户名，自动重建每次 VP 的得分和排名，对照官方记录与两条模拟曲线。",
-                  "Enter a Codeforces handle to reconstruct VP scores and compare two simulated paths with your official history.",
-                )}
-              </p>
-              <p>
-                {tr(
-                  "勾选 Unrated 可排除单场 VP，立即重算，无需重新下载比赛。",
-                  "Mark a VP as Unrated to recalculate without downloading the contests again.",
-                )}
-              </p>
-            </div>
-            <svg viewBox="0 0 400 164" aria-hidden="true">
-              <defs>
-                <linearGradient id="area" x2="0" y2="1">
-                  <stop stopColor="#7967ef" stopOpacity=".25" />
-                  <stop offset="1" stopColor="#7967ef" stopOpacity="0" />
-                </linearGradient>
-              </defs>
-              {[28, 60, 92, 124, 156].map((y) => (
-                <path key={y} d={"M0 " + y + "h400"} stroke="#e4e7f4" />
-              ))}
-              <path
-                d="M0 134L40 110 80 116 120 72 160 89 200 60 240 65 280 27 320 48 360 17 390 25V164H0Z"
-                fill="url(#area)"
-              />
-              <path
-                d="M0 134L40 110 80 116 120 98 160 104 200 80 240 92 280 71 320 78 360 54 390 61"
-                fill="none"
-                stroke="#e69437"
-                strokeWidth="3"
-                strokeDasharray="6 5"
-              />
-              <path
-                d="M0 134L40 110 80 116 120 72 160 89 200 60 240 65 280 27 320 48 360 17 390 25"
-                fill="none"
-                stroke="#5143db"
-                strokeWidth="3"
-              />
-              {[
-                [120, 72],
-                [280, 27],
-                [390, 25],
-              ].map(([x, y]) => (
-                <circle
-                  key={x}
-                  cx={x}
-                  cy={y}
-                  r="6"
-                  fill="#5143db"
-                  stroke="white"
-                  strokeWidth="2"
-                />
-              ))}
-            </svg>
           </section>
         )}
         {data && (
@@ -508,9 +459,9 @@ function App() {
                   <Chart series={series} />
                   <small>
                     {tr(
-                      "VP 贡献为两条模拟曲线的终点差值。基线误差为不含 VP 的模拟分减官方分。",
-                      "VP impact compares the two simulations. Baseline error is the model without VPs minus the official rating.",
-                    )}
+                      "VP 贡献为模拟分与官方分的差值。每场正式赛后，已有差值按 75% 保留。",
+                      "VP impact is the gap from official rating. Each official round retains 75% of the previous gap.",
+                    )}{" "}
                   </small>
                 </section>
                 <section>
@@ -534,7 +485,6 @@ function App() {
                             "UTC",
                             tr("排名", "Rank"),
                             tr("解题", "Solved"),
-                            "Δ Model",
                             "Δ Rating",
                             "Rating",
                             "Unrated",
@@ -575,9 +525,6 @@ function App() {
                                 </td>
                                 <td data-label="AC">
                                   {e.details?.solved ?? "—"}
-                                </td>
-                                <td data-label="Δ Model">
-                                  {row ? signed(row.model) : "—"}
                                 </td>
                                 <td
                                   data-label="Δ Rating"
@@ -703,12 +650,8 @@ function App() {
           </>
         )}
         <footer>
-          {tr(
-            "参考分数与排名接近的五名选手，去掉极值后估算分差。结果仅供参考，特殊赛制和 Hack 可能影响准确性。",
-            "Estimated from up to five similar contestants using a trimmed mean. Special rules and hacks may affect accuracy.",
-          )}{" "}
           <a href="https://github.com/Arthyra/cf-vp-predictor#readme">
-            {tr("模型说明", "Methodology")} ↗
+            {tr("模型说明", "Methodology")}
           </a>
         </footer>
       </main>
