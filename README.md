@@ -2,7 +2,7 @@
 
 **简体中文** · [English](README_EN.md)
 
-[在线体验](https://ashrise-cf-vp-predictor.streamlit.app/)
+[在线体验](https://cfvp.arthyra.cn/)
 
 ![Codeforces VP Rating 模拟器预览，展示 Rating 走势图、VP 管理器和单场预测详情](assets/cf-vp-predictor-banner.png)
 
