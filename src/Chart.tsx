@@ -22,16 +22,16 @@ export type Series = {
   style?: string;
 };
 const ranks = [
-  [0, "#999"],
-  [1200, "#39a347"],
-  [1400, "#19aaa6"],
-  [1600, "#4775df"],
-  [1900, "#ae50c6"],
-  [2100, "#f2a236"],
-  [2300, "#e77c13"],
-  [2400, "#e34949"],
-  [2600, "#d01e31"],
-  [3000, "#aa1020"],
+  [0, "#ccc"],
+  [1200, "#77ff77"],
+  [1400, "#77ddbb"],
+  [1600, "#aaaaff"],
+  [1900, "#ff88ff"],
+  [2100, "#ffcc88"],
+  [2300, "#ffbb55"],
+  [2400, "#ff7777"],
+  [2600, "#ff3333"],
+  [3000, "#aa0000"],
 ] as const;
 export default function Chart({ series }: { series: Series[] }) {
   const el = useRef<HTMLDivElement>(null);
@@ -116,7 +116,12 @@ export default function Chart({ series }: { series: Series[] }) {
           type: style === "dots" ? "scatter" : "line",
           encode: { x: 0, y: 1 },
           data: points,
-          itemStyle: { color: colorOf(color), opacity: 1 },
+          itemStyle: {
+            color: colorOf(color),
+            opacity: 1,
+            borderColor: colorOf("sim"),
+            borderWidth: style === "dots" ? 1.5 : 0,
+          },
           showSymbol: points.length === 1 || (!style && points.length < 60),
           symbol: "circle",
           symbolSize: style === "dots" ? 8 : 4,

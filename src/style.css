@@ -163,11 +163,11 @@ form,
   gap: 20px;
 }
 main {
-  --sim: #225ab3;
-  --official: #596674;
+  --sim: #121925;
+  --official: #1858a2;
   --vp: #cc5316;
   --tick: #526077;
-  --grid: #e0e5eb;
+  --grid: rgba(15, 28, 44, 0.13);
 }
 .empty-history {
   text-align: left;
@@ -193,13 +193,16 @@ main {
   border-radius: 50%;
 }
 .plot {
+  position: relative;
+  z-index: 1;
   height: 100%;
 }
 .ranks {
   position: absolute;
-  left: 42px;
+  left: 46px;
   top: 14px;
-  width: 3px;
+  right: 22px;
+  opacity: 0.72;
   display: flex;
   flex-direction: column-reverse;
   pointer-events: none;
@@ -572,12 +575,15 @@ footer {
   .tag {
     color: #a6c8ff;
   }
+  .ranks {
+    opacity: 0.34;
+  }
   main {
-    --sim: #8ab8ff;
-    --official: #b4bdc9;
+    --sim: #fff;
+    --official: #89ccff;
     --vp: #ff9958;
     --tick: #a5b2c6;
-    --grid: #293340;
+    --grid: rgba(255, 255, 255, 0.13);
   }
   .up {
     color: #4cd69f;
