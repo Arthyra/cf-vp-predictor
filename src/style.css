@@ -162,7 +162,50 @@ form,
   margin-top: 16px;
   gap: 20px;
 }
+main {
+  --sim: #225ab3;
+  --official: #596674;
+  --vp: #cc5316;
+  --tick: #526077;
+  --grid: #e0e5eb;
+}
+.empty-history {
+  text-align: left;
+}
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.legend span::before {
+  content: "";
+  width: 20px;
+  border-top: 2px solid;
+}
+.legend .dash::before {
+  border-top-style: dashed;
+}
+.legend .dots::before {
+  width: 8px;
+  height: 8px;
+  border: none;
+  background: currentColor;
+  border-radius: 50%;
+}
+.plot {
+  height: 100%;
+}
+.ranks {
+  position: absolute;
+  left: 42px;
+  top: 14px;
+  width: 3px;
+  display: flex;
+  flex-direction: column-reverse;
+  pointer-events: none;
+}
 .chart {
+  position: relative;
   height: 365px;
 }
 .scroll {
@@ -362,8 +405,7 @@ select {
   visibility: hidden;
 }
 .landing {
-  max-width: 560px;
-  padding-top: clamp(56px, 24svh, 310px);
+  padding-top: clamp(18px, 5svh, 70px);
   text-align: center;
 }
 .landing h1 {
@@ -421,7 +463,8 @@ select {
   box-shadow: 0 0 0 3px #3576c316;
 }
 .landing .query {
-  margin: 0;
+  max-width: 560px;
+  margin: auto;
 }
 .recent,
 .cache-action {
@@ -529,9 +572,12 @@ footer {
   .tag {
     color: #a6c8ff;
   }
-  .chart {
-    background: #fff;
-    border-radius: 4px;
+  main {
+    --sim: #8ab8ff;
+    --official: #b4bdc9;
+    --vp: #ff9958;
+    --tick: #a5b2c6;
+    --grid: #293340;
   }
   .up {
     color: #4cd69f;

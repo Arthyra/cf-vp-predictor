@@ -4,6 +4,7 @@ import { type Round, type Official, type simulate } from "./model.ts";
 import type { Series } from "./Chart";
 import "./style.css";
 import Chart from "./Chart";
+const emptySeries: Series[] = [];
 type Path = ReturnType<typeof simulate>;
 type Data = {
   events: Round[];
@@ -71,7 +72,7 @@ const OfficialPreview = memo(function OfficialPreview({
         series={[
           {
             name: label,
-            color: "#128878",
+            color: "official",
             points: rows.map((r) => [
               r.ratingUpdateTimeSeconds * 1000,
               r.newRating,
@@ -320,12 +321,13 @@ function App() {
         ]
       : [];
   const series: Series[] = [
-    { name: tr("含 VP", "With VP"), color: "#214b91", points: pts(path) },
+    { name: tr("含 VP", "With VP"), color: "sim", points: pts(path) },
   ];
   if (official && data?.official.length)
     series.push({
       name: tr("官方", "Official"),
-      color: "#128878",
+      color: "official",
+      style: "dash",
       points: data.official.map((r) => [
         r.ratingUpdateTimeSeconds * 1000,
         r.newRating,
@@ -336,7 +338,7 @@ function App() {
     series.push({
       name: "VP",
       style: "dots",
-      color: "#214b91",
+      color: "vp",
       points: vps.flatMap((e) => {
         const r = byKey.get(e.key);
         return r && (unrated || !r.unrated)
@@ -593,8 +595,12 @@ function App() {
                   </div>
                   <div className="legend">
                     {series.map((s) => (
-                      <span key={s.name} style={{ color: s.color }}>
-                        ● {s.name}
+                      <span
+                        key={s.name}
+                        className={s.style}
+                        style={{ color: "var(--" + s.color + ")" }}
+                      >
+                        {s.name}
                       </span>
                     ))}
                   </div>
@@ -791,6 +797,12 @@ function App() {
               </>
             )}
           </>
+        )}
+        {!events.length && !(progress && summary?.length) && (
+          <section className="empty-history">
+            <h2>{tr("Rating 走势", "Rating history")}</h2>
+            <Chart series={emptySeries} />
+          </section>
         )}
         <footer>
           <a href="https://github.com/Arthyra/cf-vp-predictor#readme">
