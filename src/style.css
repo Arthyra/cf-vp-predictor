@@ -115,8 +115,33 @@ button:enabled:hover {
   color: #484f71;
   border-color: #d8dced;
 }
-nav .light {
+nav .language {
+  position: relative;
   padding: 4px 12px;
+  gap: 8px;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.language::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.language select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+.language:focus-within {
+  outline: 2px solid #769cde;
+  outline-offset: 2px;
 }
 form {
   margin-bottom: 0;
@@ -295,7 +320,7 @@ select {
   nav img {
     width: 19px;
   }
-  nav .light {
+  nav .language {
     padding: 4px 8px;
   }
   main {

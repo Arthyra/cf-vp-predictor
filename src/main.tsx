@@ -14,7 +14,11 @@ type Data = {
   missing: Round[];
   blocked: boolean;
 };
-type Settings = { lastHandle?: string; unratedVPs?: Record<string, string[]> };
+type Settings = {
+  language?: string;
+  lastHandle?: string;
+  unratedVPs?: Record<string, string[]>;
+};
 const storage = "cf-vp-predictor:v1";
 const snapshotKey = "cf-vp-predictor:last-result:v1";
 type Snapshot = { name: string; data: Data; keys: string[]; saved: number };
@@ -85,7 +89,17 @@ const OfficialPreview = memo(function OfficialPreview({
   );
 });
 function App() {
-  const [en, lang] = useState(false);
+  const [language, setLanguage] = useState(() => {
+    try {
+      return read().language === "en" ? "en" : "zh-CN";
+    } catch {
+      return "zh-CN";
+    }
+  });
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+  const en = language === "en";
   const tr = (zh: string, eng: string) => (en ? eng : zh);
   const [last, setLast] = useState(restore);
   const [handle, setHandle] = useState(() => last?.name ?? initial()),
@@ -369,15 +383,31 @@ function App() {
             <img src="/logo.svg" width="26" alt="" />
             CF VP Predictor
           </strong>
-          <button
-            className="light"
-            onClick={() => {
-              lang(!en);
-              document.documentElement.lang = en ? "zh-CN" : "en";
-            }}
-          >
-            {en ? "简体中文" : "English"}
-          </button>
+          <label className="light language">
+            {tr("语言", "Language")}
+            <select
+              value={language}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                setLanguage(value);
+                try {
+                  localStorage.setItem(
+                    storage,
+                    JSON.stringify({ ...read(), language: value }),
+                  );
+                } catch {
+                  notify(true);
+                }
+              }}
+            >
+              <option value="zh-CN" lang="zh-CN">
+                简体中文
+              </option>
+              <option value="en" lang="en">
+                English
+              </option>
+            </select>
+          </label>
           <a
             href="https://github.com/Arthyra/cf-vp-predictor"
             target="_blank"
