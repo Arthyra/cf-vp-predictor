@@ -1,12 +1,5 @@
-"""Startup smoke test: exercise the Streamlit entrypoint, not just helper imports.
+"""Smoke test the app with browser component responses stubbed."""
 
-The custom handle component's browser JS cannot run in AppTest, so that
-input is stubbed. The test also simulates a Cloud hot update with the old
-Unrated storage module still loaded.
-"""
-
-import sys
-import types
 import unittest
 from unittest.mock import patch
 
@@ -16,8 +9,6 @@ class StartupTests(unittest.TestCase):
         from datetime import datetime, timezone
         from streamlit.testing.v1 import AppTest
 
-        fake = types.ModuleType("persistent_handle")
-        fake.persistent_handle_input = lambda label: "Tester"
         since = 1710000000
         events = [
             {
@@ -48,12 +39,10 @@ class StartupTests(unittest.TestCase):
             }],
         }
 
-        cached_storage = types.ModuleType("unrated_storage")
-        cached_storage.parse_saved_value = lambda *args: None
-        cached_storage.sync_unrated_storage = lambda *args, **kwargs: '{"handle":"tester","keys":[]}'
-        with patch.dict(sys.modules, {
-            "persistent_handle": fake, "unrated_storage": cached_storage,
-        }):
+        with patch("vp_settings.persistent_handle_input", return_value="Tester"), patch(
+            "vp_settings.sync_unrated_storage",
+            return_value=('{"handle":"tester","keys":[]}', False),
+        ):
             app = AppTest.from_file("app.py", default_timeout=25)
             app.session_state["analysis_data"] = fake_data
             app.run()
