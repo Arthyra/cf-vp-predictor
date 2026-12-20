@@ -6,7 +6,7 @@
 
 ![Codeforces VP Rating Simulator preview showing the rating history, VP manager, and per-contest prediction details](assets/cf-vp-predictor-banner.png)
 
-A **Streamlit** tool that reconstructs Codeforces Virtual Participation (VP) results from a user's submission history and estimates a hypothetical Rating trajectory that includes VPs alongside officially rated contests.
+A **React + TypeScript** tool that reconstructs Codeforces Virtual Participation (VP) results from a user's submission history and estimates a hypothetical Rating trajectory that includes VPs alongside officially rated contests.
 
 > [!IMPORTANT]
 > **This is not an official Codeforces Rating calculator.** VP rankings and Rating changes are estimates. Historical contest rules, hacks, Rated eligibility restrictions, and missing API data may affect accuracy.
@@ -34,48 +34,13 @@ A **Streamlit** tool that reconstructs Codeforces Virtual Participation (VP) res
 
 **Empirical leave-one-out check:** Across 10 official contests and 250 sampled rated users, the five-proxy single-contest Delta estimator achieved **MAE 16.57 Rating**, **P90 absolute error 51**, and **mean signed error +0.08**. See the [backtest report (Chinese)](BACKTEST.md) and run `python backtest.py` to reproduce. These are **not** measurements of VP reconstruction or cumulative simulated Rating accuracy. The original heuristic and its parameters remain unchanged.
 
-## Caching and rate limits
+## Running the web app
 
-- All Codeforces API calls go through a **process-wide request pacer**, with approximately 2.1 seconds or more between request starts and bounded retries.
-- Contest listings, standings, and historical `contest.ratingChanges` responses use shared server-side caches to avoid repeated downloads across Handles.
-- User submissions are fetched in full initially, then refreshed incrementally with paginated `user.status` requests, including an overlap that refreshes recent verdicts.
-- Changing a VP's Unrated status triggers local resimulation; it does not refetch all historical data.
-- Fetching provides phased progress and a short preview of identified contests; missing required Rating data halts further estimates and marks the final result incomplete with a retry option.
-- The on-disk cache lives in `data/cf_api_v2/`. **Streamlit Community Cloud does not guarantee local disk persistence** across restarts and redeployments.
-- Browser-local Handle persistence is separate from server-side API caching.
+Use Node.js 24 and npm. Run `npm ci`, `npm test`, then `npm run build`. Serve the production bundle with `wrangler pages dev dist` to include the API proxy. See [deployment](DEPLOY.md).
 
-## Run locally
+Simulation runs in a browser Web Worker. The browser calls Codeforces or a read-only Cloudflare Pages Worker, spacing uncached requests by at least 2.1 seconds per analysis. Browser Cache Storage reuses user rating and virtual submissions for five minutes, the contest list for one day and historical standings and rating changes for 30 days. Clearing a handle’s cache leaves VP selections untouched.
 
-Python 3.11 or later is recommended.
-
-```bash
-git clone https://github.com/Ash-Rise/cf-vp-predictor.git
-cd cf-vp-predictor
-python -m pip install -r requirements.txt
-streamlit run app.py
-```
-
-Run the focused offline regression tests and Streamlit startup smoke test:
-
-```bash
-python -m unittest discover -v -p "test_*.py"
-```
-
-GitHub Actions installs the real app dependencies, checks module imports, and runs the tests. **These checks do not replace end-to-end testing with a real browser and the live Codeforces API.**
-
-## Project structure
-
-| File | Responsibility |
-|---|---|
-| `app.py` | Streamlit UI, editable VP table, individual prediction details, and charts |
-| `cf_api.py` | Codeforces API client, pacing, shared caches, and incremental user status |
-| `vp_utils.py` | VP session grouping, score reconstruction, and rank estimation |
-| `predictor_core.py` | Five-proxy Delta prediction, counterfactual paths, and proxy evidence |
-| `rating_rules.py` | Newcomer displayed Rating rules |
-| `persistent_handle.py` | Browser-local Handle persistence |
-| `unrated_storage.py` | Browser-local per-VP Unrated preferences |
-| `backtest.py` | Repeatable leave-one-out estimator backtest |
-| `BACKTEST.md` | Observed ten-contest/250-user backtest results (Chinese) |
+Python remains a reference implementation. Use `python -m pip install -r requirements.txt` and `streamlit run app.py` for the previous interface. See [backtests](BACKTEST.md).
 
 ## Credits
 
