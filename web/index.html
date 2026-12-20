@@ -15,7 +15,10 @@ aside { position:fixed; bottom:1rem; left:50%; transform:translateX(-50%); paddi
 const frame = document.querySelector('iframe');
 const origin = new URL(document.querySelector('a').href).origin;
 window.addEventListener('message', event => {
-  if (event.origin !== origin || event.source !== frame.contentWindow) return;
+  if (event.origin !== origin || !event.source) return;
+  // Accept the app itself or its same-origin Community Cloud child.
+  const host = frame.contentWindow;
+  if (event.source !== host && event.source.parent !== host) return;
   const msg = event.data;
   if (msg?.channel !== 'cf-vp-v1' || typeof msg.id !== 'string') return;
   document.querySelector('aside').hidden = true;

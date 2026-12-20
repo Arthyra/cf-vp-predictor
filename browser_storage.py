@@ -8,7 +8,11 @@ _local = (Path(__file__).parent / "web" / "storage.js").read_text(encoding="utf-
 STORAGE_JS = _local + "\nconst parentOrigin = " + json.dumps(_origin) + ";\n" + r"""
 async function settings(request, notice) {
   let response;
-  if (window.parent === window) {
+  // Community Cloud wraps the app in a same-origin frame even on direct visits.
+  let local = false;
+  try { local = window.top.location.origin === location.origin; }
+  catch { /* cross-origin Pages host */ }
+  if (local) {
     response = accessSettings(request);
   } else if (parentOrigin) {
     response = await new Promise(resolve => {
@@ -20,12 +24,12 @@ async function settings(request, notice) {
         resolve(result);
       }
       function receive(e) {
-        if (e.origin === parentOrigin && e.source === window.parent &&
+        if (e.origin === parentOrigin && e.source === window.top &&
             e.data?.channel === channel && e.data.id === id) finish(e.data);
       }
       const timer = setTimeout(() => finish(null), 4000);
       window.addEventListener('message', receive);
-      try { window.parent.postMessage({...request, channel, id}, parentOrigin); }
+      try { window.top.postMessage({...request, channel, id}, parentOrigin); }
       catch { finish(null); }
     });
   }
