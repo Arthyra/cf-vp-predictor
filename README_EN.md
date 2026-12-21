@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · **English**
 
-[Live demo](https://cfvp.arthyra.cn/)
+[Live demo](https://cfvp-c2m.pages.dev/)
 
 ![Codeforces VP Rating Simulator preview showing the rating history, VP manager, and per-contest prediction details](assets/cf-vp-predictor-banner.png)
 

@@ -383,31 +383,39 @@ function App() {
             <img src="/logo.svg" width="26" alt="" />
             CF VP Predictor
           </strong>
-          <label className="light language">
-            {tr("语言", "Language")}
-            <select
-              value={language}
-              onChange={(event) => {
-                const value = event.currentTarget.value;
-                setLanguage(value);
-                try {
-                  localStorage.setItem(
-                    storage,
-                    JSON.stringify({ ...read(), language: value }),
-                  );
-                } catch {
-                  notify(true);
-                }
-              }}
+          <button
+            type="button"
+            className="light language"
+            title={tr("切换到英文", "Switch to Simplified Chinese")}
+            aria-label={tr("切换到英文", "Switch to Simplified Chinese")}
+            onClick={() => {
+              const value = en ? "zh-CN" : "en";
+              setLanguage(value);
+              try {
+                localStorage.setItem(
+                  storage,
+                  JSON.stringify({ ...read(), language: value }),
+                );
+              } catch {
+                notify(true);
+              }
+            }}
+          >
+            <svg
+              aria-hidden="true"
+              width="23"
+              height="23"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
             >
-              <option value="zh-CN" lang="zh-CN">
-                简体中文
-              </option>
-              <option value="en" lang="en">
-                English
-              </option>
-            </select>
-          </label>
+              <path d="M8 2v3M2 5h13M12.5 5C11 11 7 15 2 17M4.5 8c1 3 3.5 5.5 6.5 7" />
+              <path d="M12 22l5-13 5 13m-8.5-4h7" />
+            </svg>
+          </button>
           <a
             href="https://github.com/Arthyra/cf-vp-predictor"
             target="_blank"
